@@ -10,12 +10,21 @@ export function compareVersions(a, b) {
   return 0
 }
 
-// One line when the server says a newer CLI is out; nothing otherwise. With
-// autosync on, the update command also moves the background jobs to it.
+// What to say when the server knows of a newer CLI; nothing otherwise. The
+// command stands on a line of its own, to be seen and copied. With autosync
+// on, it also moves the background jobs to the new version.
 export function updateNotice(cli, { brand = 'vibestreak', autosync = false, current = VERSION } = {}) {
   if (!cli?.latest || compareVersions(current, cli.latest) >= 0) return undefined
-  return `${brand} ${cli.latest} is out (this is ${current}): ${updateCommand(brand, autosync)}.`
+  return [
+    `Update available: ${brand} ${cli.latest} (this is ${current}).`,
+    autosync ? 'Background syncs stay on the old version until you run, once:' : 'Run it, and keep your profile current in the background, with:',
+    `    ${updateCommand(brand)}`,
+  ].join('\n')
 }
 
-export const updateCommand = (brand, autosync) =>
-  autosync ? `\`npx ${brand}@latest autosync on\` updates the background sync to it` : `\`npx ${brand}@latest\` runs it`
+export const updateCommand = brand => `npx ${brand}@latest autosync on`
+
+// Whether a background sync should say a newer CLI is out: nobody reads its
+// log. Once per release, and never to someone who turned the nudge off.
+export const shouldTellUpdate = (cli, config, current = VERSION) =>
+  !!cli?.latest && compareVersions(current, cli.latest) < 0 && config.nudge !== false && config.lastUpdateTold !== cli.latest

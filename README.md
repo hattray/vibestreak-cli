@@ -31,8 +31,9 @@ All commands: https://vibestreak.dev/cli
 ## What it sends
 
 Per day and tool: message, tool-call, session and token counts, and model names.
-Per commit you authored: a keyed hash of its id, its day, and the AI agent named
-in its co-author trailer. Never prompts, responses, code, file paths, repo names,
+Per commit you authored: a keyed hash of its id, its day, the AI agent named in
+its co-author trailer and, with one, how many lines of code it added and removed.
+Never prompts, responses, code, file paths, repo names,
 commit messages or email addresses. `npx vibestreak collect --json` prints the
 exact upload without sending it.
 

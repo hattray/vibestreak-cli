@@ -23,10 +23,19 @@ export function syncSince(config, { full = false, since } = {}) {
   return full || !config.lastSync || config.lastSyncServer !== config.server ? sinceDate(FULL_DAYS) : sinceDate(RECENT_DAYS)
 }
 
+// Where its commits start: the same day, or further back to the last sync that
+// sent lines of code (`linesSent`, a day), so the server can add them to
+// commits it got without: a year of them the first time after updating, and
+// whatever a background sync still on a CLI before 0.4.0 has sent since.
+export function commitsSince(config, since) {
+  const counted = typeof config.linesSent === 'string' ? config.linesSent : sinceDate(FULL_DAYS)
+  return [since, counted].sort()[0]
+}
+
 // Everything one machine sends: per-day totals per tool, and its commits as
-// keyed hashes. No prompt, code, path, repo name or commit message is read
-// into it.
-export async function collect({ config, salt, since = sinceDate() }) {
+// keyed hashes (with lines of code added and removed, for those made with an
+// agent). No prompt, code, path, repo name or commit message is read into it.
+export async function collect({ config, salt, since = sinceDate(), commitsFrom = since }) {
   const cursor = await cursorCommits()
   const [claude, codex, cursorDays, gemini, antigravity, copilot, opencode, git] = await Promise.all([
     collectClaude({ since }),
@@ -36,7 +45,7 @@ export async function collect({ config, salt, since = sinceDate() }) {
     collectAntigravity({ since }),
     collectCopilot({ since }),
     collectOpenCode({ since }),
-    collectCommits({ emails: config.emails, roots: config.roots ?? DEFAULT_ROOTS, since, salt, cursor }),
+    collectCommits({ emails: config.emails, roots: config.roots ?? DEFAULT_ROOTS, since: commitsFrom, salt, cursor }),
   ])
   return {
     version: PAYLOAD_VERSION,
@@ -59,6 +68,7 @@ export function summarize(payload) {
     t.tokens += d.input + d.output + d.cacheRead + d.cacheWrite
   }
   const activeDays = new Set(payload.days.map(d => d.date)).size
-  const aiCommits = payload.commits.filter(c => c.agent).length
-  return { activeDays, tools, commits: payload.commits.length, aiCommits, repos: payload.repos }
+  const shipped = payload.commits.filter(c => c.agent)
+  const sum = key => shipped.reduce((n, c) => n + (c[key] ?? 0), 0)
+  return { activeDays, tools, commits: payload.commits.length, aiCommits: shipped.length, linesAdded: sum('add'), linesRemoved: sum('del'), repos: payload.repos }
 }

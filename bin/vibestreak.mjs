@@ -5,13 +5,13 @@ import { parseArgs } from 'node:util'
 
 import { autosyncStatus, clock, installAutosync, nextRun, removeAutosync, SYNC_TIMES } from '../src/autosync.mjs'
 import { NUDGE_DEFAULT, notify, nudgeAction, nudgeText, nudgeTimeOf, parseNudgeTime, shouldNudge } from '../src/nudge.mjs'
-import { collect, sinceDate, summarize, syncSince } from '../src/collect.mjs'
+import { collect, commitsSince, RECENT_DAYS, sinceDate, summarize, syncSince } from '../src/collect.mjs'
 import { becomeOwnMachine, CONFIG_PATH, loadConfig, saveConfig } from '../src/config.mjs'
 import { configuredEmails, DEFAULT_ROOTS, globalEmail, scanEmails } from '../src/git.mjs'
 import { hardwareId } from '../src/hardware.mjs'
 import { deviceLogin } from '../src/login.mjs'
 import { parsePause, pausedUntil, untilText } from '../src/pause.mjs'
-import { updateCommand, updateNotice, VERSION } from '../src/version.mjs'
+import { shouldTellUpdate, updateCommand, updateNotice, VERSION } from '../src/version.mjs'
 import { boardView, dashboardView, profileView, todayView } from '../src/views.mjs'
 
 const BRAND = process.env.VIBESTREAK_BRAND ?? 'vibestreak'
@@ -51,8 +51,9 @@ const HELP = `${BRAND} ${VERSION} — share your AI coding heatmap: what you shi
 Reads: Claude Code, Codex, Cursor, Copilot (CLI and VS Code), Gemini CLI,
 Antigravity and OpenCode history, and git.
 Sent: per day and tool, message, tool-call, session and token counts and model
-names; per commit you authored, a keyed hash, its day and the AI agent named in
-its co-author trailer. Never prompts, code, file paths, repo names or messages.
+names; per commit you authored, a keyed hash, its day, the AI agent named in its
+co-author trailer and, with one, how many lines of code it added and removed.
+Never prompts, code, file paths, repo names or messages.
 Config: ${CONFIG_PATH}
 All commands, with examples: ${DEFAULT_SERVER}/cli`
 
@@ -111,7 +112,8 @@ async function main() {
   }
   if (command === 'me') {
     const me = await api(config, '/api/v1/me')
-    return profileView({ server, token: config.token, handle: me.handle, columns })
+    await profileView({ server, token: config.token, handle: me.handle, columns })
+    return notice(config, me.cli)
   }
   if (command === 'profile') {
     if (!rest[0]) throw new Error(`Whose? \`${BRAND} profile <handle>\` (yours: \`${BRAND} me\`).`)
@@ -233,11 +235,14 @@ async function main() {
     const result = await installAutosync(fileURLToPath(import.meta.url), { nudge: config.nudge !== false, nudgeTime: nudgeTimeOf(config) })
     config.autosync = result.installed
     await saveConfig(config)
-    return console.log(
+    console.log(
       result.installed
         ? `Syncing at ${result.times.join(', ')} via ${result.using}${result.nudgeAt ? `; streak check at ${result.nudgeAt}` : ''}. Log: ${result.log}`
         : result.hint,
     )
+    // Now, too: after an update, the profile shouldn't wait hours to show it.
+    if (!result.installed || !config.token || pausedUntil(config)) return
+    return void (await sync(config, { ...values, quiet: true }, () => {}, true).catch(error => console.log(`Not synced just now (${error.message}); the next run is at the time above.`)))
   }
 
   console.log(HELP)
@@ -314,7 +319,9 @@ async function sync(config, values, log, isSync) {
     if (first) emails.push(first)
   }
   const started = Date.now()
-  const payload = await collect({ config: { ...config, emails, hardwareId: await hardwareId() }, salt: me?.salt ?? config.localSalt, since: isSync ? syncSince(config, values) : values.since })
+  const since = isSync ? syncSince(config, values) : values.since
+  const commitsFrom = isSync ? commitsSince(config, since) : undefined
+  const payload = await collect({ config: { ...config, emails, hardwareId: await hardwareId() }, salt: me?.salt ?? config.localSalt, since, commitsFrom })
   if (values.json) return console.log(JSON.stringify(payload, null, 2))
   const s = summarize(payload)
   log(`${s.activeDays} active days since ${payload.since} (${((Date.now() - started) / 1000).toFixed(1)}s)`)
@@ -322,6 +329,7 @@ async function sync(config, values, log, isSync) {
     log(`  ${tool.padEnd(11)} ${String(t.days).padStart(4)} days  ${fmt(t.messages).padStart(10)} messages  ${fmt(t.toolCalls).padStart(9)} tool calls  ${fmt(t.tokens).padStart(16)} tokens`)
   }
   log(`  ${'commits'.padEnd(11)} ${fmt(s.commits)} by you in ${s.repos} repos, ${fmt(s.aiCommits)} with an AI co-author (${emails.join(', ') || 'no addresses'})`)
+  if (s.linesAdded || s.linesRemoved) log(`  ${'lines'.padEnd(11)} +${fmt(s.linesAdded)} / -${fmt(s.linesRemoved)} of code in those AI commits`)
   if (!isSync) return log(`\nNothing was sent. \`${BRAND} sync\` uploads these totals.`)
   let result
   try {
@@ -335,6 +343,8 @@ async function sync(config, values, log, isSync) {
   }
   config.lastSync = new Date().toISOString()
   config.lastSyncServer = config.server
+  // A server that takes line counts has them up to this week (a commit can arrive days after its date).
+  if (result.lines) config.linesSent = sinceDate(RECENT_DAYS)
   config.lastSyncSummary = { days: result.days, commits: result.commits, repos: s.repos }
   if (result.underReview) console.log(`Your profile is under review and off the boards for now: see ${new URL('/settings#trust', config.server)}`)
   await saveConfig(config)
@@ -342,6 +352,11 @@ async function sync(config, values, log, isSync) {
   const streak = result.streak ? ` · streak ${result.streak.current}d${result.streak.activeToday ? '' : ' (not yet today)'}` : ''
   console.log(`${config.lastSync} uploaded ${result.days} days, ${result.commits} commits from ${s.repos} repos${streak} → ${result.profileUrl}`)
   if (!values.quiet) notice(config, result.cli)
+  if (values.scheduled && shouldTellUpdate(result.cli, config)) {
+    await notify({ title: `${BRAND} ${result.cli.latest} is out`, message: `To update, run: ${updateCommand(BRAND)}` })
+    config.lastUpdateTold = result.cli.latest
+    await saveConfig(config)
+  }
   return result
 }
 
@@ -359,8 +374,11 @@ async function tooOldNotice(config, error) {
 
 // Says so when a newer CLI is out (the server checks npm).
 function notice(config, cli) {
-  const line = updateNotice(cli, { brand: BRAND, autosync: config.autosync })
-  if (line) console.log(`\n${line}`)
+  const text = updateNotice(cli, { brand: BRAND, autosync: config.autosync })
+  if (!text) return
+  const [head, ...rest] = text.split('\n')
+  const bold = process.stdout.isTTY && !process.env.NO_COLOR
+  console.log(`\n${bold ? `\x1b[1;33m${head}\x1b[0m` : head}\n${rest.join('\n')}`)
 }
 
 const ago = iso => {
@@ -420,7 +438,7 @@ async function status(config) {
   const github = me.error ? 0 : (me.emails?.length ?? 0)
   row('Addresses', `${config.emails.join(', ') || 'none'}${github ? ` · +${github} from GitHub` : ''}`)
   const update = me.error ? undefined : updateNotice(me.cli, { brand: BRAND, autosync: config.autosync })
-  row('Version', update ? `${VERSION} · ${me.cli.latest} is out: ${updateCommand(BRAND, config.autosync)}` : `${VERSION}${me.cli?.latest ? ' (latest)' : ''}`)
+  row('Version', update ? `${VERSION} · ${me.cli.latest} is out: \`${updateCommand(BRAND)}\`` : `${VERSION}${me.cli?.latest ? ' (latest)' : ''}`)
   row('Config', CONFIG_PATH)
 }
 

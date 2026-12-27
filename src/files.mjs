@@ -26,6 +26,11 @@ const localMidnight = day => {
   return new Date(y, m - 1, d)
 }
 
+// A copy of a short piece of a line, for keeping. What a regular expression
+// or slice cuts out of a string still points into it, so keeping one id would
+// keep its whole line in memory: gigabytes, over a year of transcripts.
+export const own = text => text && Buffer.from(text).toString()
+
 const CHUNK = 4 * 1024 * 1024
 const NEWLINE = 10
 

@@ -51,12 +51,20 @@ test('pause: lasts until its time, then is over by itself', () => {
 })
 
 test('version: compared as numbers; a notice only when behind', async () => {
-  const { compareVersions, updateNotice, VERSION } = await import('../src/version.mjs')
+  const { compareVersions, shouldTellUpdate, updateNotice, VERSION } = await import('../src/version.mjs')
   assert.match(VERSION, /^\d+\.\d+\.\d+$/)
   assert.ok(compareVersions('0.10.0', '0.9.9') > 0)
   assert.ok(compareVersions('0.3.0', '0.3.1') < 0)
   assert.equal(compareVersions('1.2.3', '1.2.3'), 0)
   assert.equal(updateNotice({ latest: '0.3.1' }, { current: '0.3.1' }), undefined)
   assert.equal(updateNotice({ latest: undefined }, { current: '0.3.1' }), undefined)
-  assert.match(updateNotice({ latest: '0.4.0' }, { current: '0.3.1', autosync: true }), /0\.4\.0 is out.*autosync on/)
+  assert.match(updateNotice({ latest: '0.4.0' }, { current: '0.3.1', autosync: true }), /vibestreak 0\.4\.0 \(this is 0\.3\.1\)[^]*\n {4}npx vibestreak@latest autosync on$/)
+  // In the background: once per release, and not to someone who turned the nudge off.
+  const out = { latest: '0.5.0' }
+  assert.equal(shouldTellUpdate(out, {}, '0.4.0'), true)
+  assert.equal(shouldTellUpdate(out, { lastUpdateTold: '0.5.0' }, '0.4.0'), false)
+  assert.equal(shouldTellUpdate(out, { lastUpdateTold: '0.4.1' }, '0.4.0'), true)
+  assert.equal(shouldTellUpdate(out, { nudge: false }, '0.4.0'), false)
+  assert.equal(shouldTellUpdate(out, {}, '0.5.0'), false)
+  assert.equal(shouldTellUpdate({}, {}, '0.4.0'), false)
 })

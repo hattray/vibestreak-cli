@@ -3,6 +3,20 @@
 Any version runs with `npx vibestreak@<version>`; `npx vibestreak@latest autosync on`
 moves the background sync to the newest one.
 
+## 0.4.0 (2026-12-27)
+
+- Lines of code: each commit made with an AI agent now also sends how many
+  lines it added and removed, for your profile and Wrapped (never ranked). Source
+  files only: docs, config, data, HTML, and generated or vendored code are left
+  out. The counts come from git on your machine; no file name or type is sent.
+  The first sync after updating reads a year of commits once to fill in the past.
+- Updates are harder to miss: the notice puts its command on a line of its own,
+  and a background sync says once per release, in a notification, that a newer
+  version is out (not if you turned the nudge off). Nothing updates by itself.
+- `autosync on` also syncs right away.
+- Claude Code: a first sync (or `--full`) no longer runs out of memory on
+  gigabytes of history. Counts are unchanged.
+
 ## 0.3.7 (2026-11-05)
 
 - A settings folder copied to a new computer (Migration Assistant, a backup

@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { dayOfIso, emptyDay } from './days.mjs'
-import { lines, walk } from './files.mjs'
+import { lines, own, walk } from './files.mjs'
 
 // Claude Code keeps every session as JSONL under ~/.claude/projects (subagents
 // included). Lines are matched with regular expressions rather than parsed:
@@ -44,7 +44,7 @@ export async function collectClaude({ root = join(homedir(), '.claude', 'project
       if (!role) continue
       const date = dayOfIso(TIMESTAMP.exec(line)?.[1] ?? '')
       if (!date || (since && date < since)) continue
-      const uuid = UUID.exec(line)?.[1]
+      const uuid = own(UUID.exec(line)?.[1])
       if (uuid) {
         if (seen.has(uuid)) continue
         seen.add(uuid)
@@ -52,15 +52,15 @@ export async function collectClaude({ root = join(homedir(), '.claude', 'project
       const counts = day(date)
       counts.messages++
       counts.toolCalls += line.match(TOOL_USE)?.length ?? 0
-      const session = SESSION.exec(line)?.[1]
+      const session = own(SESSION.exec(line)?.[1])
       if (session) {
         if (!sessions.has(date)) sessions.set(date, new Set())
         sessions.get(date).add(session)
       }
       if (role !== 'assistant') continue
-      const model = MODEL.exec(line)?.[1]
+      const model = own(MODEL.exec(line)?.[1])
       if (model && model !== '<synthetic>') counts.models.add(model)
-      const request = REQUEST.exec(line)?.[1]
+      const request = own(REQUEST.exec(line)?.[1])
       if (!request) continue
       const usage = requests.get(request) ?? { date, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
       for (const [field, pattern] of Object.entries(USAGE)) {
