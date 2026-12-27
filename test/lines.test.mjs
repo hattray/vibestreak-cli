@@ -35,7 +35,7 @@ function repoWith() {
 const collected = async roots => (await collectCommits({ emails: ['me@x.dev'], roots, since: '2020-01-01', salt: 's' })).commits
 const totals = commits => commits.reduce((t, c) => [t[0] + (c.add ?? 0), t[1] + (c.del ?? 0)], [0, 0])
 
-test('an AI commit carries the code lines it added and removed, and nothing else about the files', async () => {
+test('a commit carries the code lines it added and removed, and nothing else about the files', async () => {
   const { root, repo, write, commit } = repoWith()
   write('src/a.ts', 10)
   write('README.md', 500)
@@ -45,16 +45,14 @@ test('an AI commit carries the code lines it added and removed, and nothing else
   // A move adds nothing.
   renameSync(join(repo, 'src/a.ts'), join(repo, 'src/b.ts'))
   commit()
-  // Made without an agent: counted as a commit, its lines not sent.
+  // Made without an agent: its lines count the same.
   write('src/c.ts', 7)
   commit(false)
   const commits = await collected([root])
   assert.equal(commits.length, 4)
-  assert.deepEqual(totals(commits), [10, 6])
-  const mine = commits.filter(c => !c.agent)
-  assert.equal(mine.length, 1)
-  assert.ok(!('add' in mine[0]))
-  for (const c of commits.filter(c => c.agent)) assert.deepEqual(Object.keys(c).sort(), ['add', 'agent', 'date', 'del', 'h'])
+  assert.deepEqual(totals(commits), [17, 6])
+  assert.equal(commits.filter(c => !c.agent).length, 1)
+  for (const c of commits) assert.deepEqual(Object.keys(c).sort(), ['add', 'agent', 'date', 'del', 'h'])
 })
 
 test('a shallow clone never counts the whole project as one commit; a full clone fills it in', async () => {
@@ -74,9 +72,11 @@ test('a shallow clone never counts the whole project as one commit; a full clone
 test('a year of commits goes again once after updating, then the usual week, or back to the last sync that sent lines', () => {
   const week = sinceDate(7)
   assert.equal(commitsSince({}, week), sinceDate(FULL_DAYS))
-  assert.equal(commitsSince({ linesSent: week }, week), week)
+  assert.equal(commitsSince({ allLinesSent: week }, week), week)
+  // 0.4.0 sent AI commits' lines only: the rest go once more.
+  assert.equal(commitsSince({ linesSent: week }, week), sinceDate(FULL_DAYS))
   // An older CLI in the background sent three weeks of commits without lines.
-  assert.equal(commitsSince({ linesSent: sinceDate(21) }, week), sinceDate(21))
+  assert.equal(commitsSince({ allLinesSent: sinceDate(21) }, week), sinceDate(21))
   // --full, or a day of the person's own, reaches at least as far.
-  assert.equal(commitsSince({ linesSent: week }, sinceDate(FULL_DAYS)), sinceDate(FULL_DAYS))
+  assert.equal(commitsSince({ allLinesSent: week }, sinceDate(FULL_DAYS)), sinceDate(FULL_DAYS))
 })

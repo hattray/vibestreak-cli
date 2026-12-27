@@ -1,7 +1,7 @@
 import { dayKey } from './days.mjs'
 
 // Drawing in the terminal: the site's blue heatmap in coloured squares, its
-// orange for work shipped with AI, plain characters where colour is off.
+// orange for a day with a commit, plain characters where colour is off.
 
 const BLUES = ['#0d3a63', '#1a5fa3', '#2f81f7', '#79c0ff']
 const EMPTY = '#2a323d'
@@ -35,17 +35,17 @@ export function painter(level = colorLevel()) {
 }
 
 // One day's cell: a coloured square by shade (with an orange dot after it
-// when something shipped with AI), or plain characters without colour.
+// when something was committed), or plain characters without colour.
 const PLAIN = ['░', '▒', '▓', '█']
-export function cell(p, shade, shipped) {
+export function cell(p, shade, committed) {
   if (shade === null) return '  '
-  const mark = shipped ? (p.level ? p.ship('•') : '*') : ' '
+  const mark = committed ? (p.level ? p.ship('•') : '*') : ' '
   if (p.level === 0) return (shade < 0 ? '·' : PLAIN[shade]) + mark
   return p.color(shade < 0 ? EMPTY : BLUES[shade], '■') + mark
 }
 
-const value = d => (d ? (d.messages ?? 0) + (d.aiCommits ?? 0) * 20 : 0)
-const active = d => !!d && ((d.messages ?? 0) > 0 || (d.aiCommits ?? 0) > 0)
+const value = d => (d ? (d.messages ?? 0) + (d.commits ?? 0) * 20 : 0)
+const active = d => !!d && ((d.messages ?? 0) > 0 || (d.commits ?? 0) > 0)
 
 // Shades by quartile of the person's own active days, as on the site.
 export function shader(days, from, to) {
@@ -99,11 +99,11 @@ export function heatmap(p, days, today, { columns = 80, first } = {}) {
       const date = week[d]
       if (date < from || date > today) return '  '
       const day = days[date]
-      return cell(p, shade(day), (day?.aiCommits ?? 0) > 0)
+      return cell(p, shade(day), (day?.commits ?? 0) > 0)
     })
     return `${p.dim(label.padEnd(4))} ${cells.join('')}`
   })
-  const legend = `     ${p.dim('less')} ${[-1, 0, 1, 2, 3].map(s => cell(p, s, false)).join('')}${p.dim('more')}   ${p.level ? p.ship('•') : '*'} ${p.dim('shipped with AI')}`
+  const legend = `     ${p.dim('less')} ${[-1, 0, 1, 2, 3].map(s => cell(p, s, false)).join('')}${p.dim('more')}   ${p.level ? p.ship('•') : '*'} ${p.dim('committed')}`
   return [p.dim(header), ...rows, legend].join('\n')
 }
 

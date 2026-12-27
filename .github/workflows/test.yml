@@ -45,7 +45,7 @@ jobs:
         run: |
           node bin/vibestreak.mjs board | grep -q '^Leaderboard'
           node bin/vibestreak.mjs board all streak | grep -q 'current streak'
-          node bin/vibestreak.mjs today | grep -q 'coding with AI today'
+          node bin/vibestreak.mjs today | grep -q 'active today'
           node bin/vibestreak.mjs profile hattray | grep -q 'active days'
       - name: Background jobs install and remove
         run: |

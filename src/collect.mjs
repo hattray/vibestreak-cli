@@ -24,17 +24,17 @@ export function syncSince(config, { full = false, since } = {}) {
 }
 
 // Where its commits start: the same day, or further back to the last sync that
-// sent lines of code (`linesSent`, a day), so the server can add them to
-// commits it got without: a year of them the first time after updating, and
-// whatever a background sync still on a CLI before 0.4.0 has sent since.
+// sent every commit's lines of code (`allLinesSent`, a day), so the server can
+// add them to commits it got without: a year of them the first time after
+// updating, and whatever a background sync still on an older CLI has sent since
+// (0.4.0 sent lines for AI commits only, and kept its day as `linesSent`).
 export function commitsSince(config, since) {
-  const counted = typeof config.linesSent === 'string' ? config.linesSent : sinceDate(FULL_DAYS)
+  const counted = typeof config.allLinesSent === 'string' ? config.allLinesSent : sinceDate(FULL_DAYS)
   return [since, counted].sort()[0]
 }
 
 // Everything one machine sends: per-day totals per tool, and its commits as
-// keyed hashes (with lines of code added and removed, for those made with an
-// agent). No prompt, code, path, repo name or commit message is read into it.
+// keyed hashes (with lines of code added and removed). No prompt, code, path, repo name or commit message is read into it.
 export async function collect({ config, salt, since = sinceDate(), commitsFrom = since }) {
   const cursor = await cursorCommits()
   const [claude, codex, cursorDays, gemini, antigravity, copilot, opencode, git] = await Promise.all([
@@ -68,7 +68,6 @@ export function summarize(payload) {
     t.tokens += d.input + d.output + d.cacheRead + d.cacheWrite
   }
   const activeDays = new Set(payload.days.map(d => d.date)).size
-  const shipped = payload.commits.filter(c => c.agent)
-  const sum = key => shipped.reduce((n, c) => n + (c[key] ?? 0), 0)
-  return { activeDays, tools, commits: payload.commits.length, aiCommits: shipped.length, linesAdded: sum('add'), linesRemoved: sum('del'), repos: payload.repos }
+  const sum = key => payload.commits.reduce((n, c) => n + (c[key] ?? 0), 0)
+  return { activeDays, tools, commits: payload.commits.length, linesAdded: sum('add'), linesRemoved: sum('del'), repos: payload.repos }
 }

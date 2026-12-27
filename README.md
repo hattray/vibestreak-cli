@@ -3,7 +3,7 @@
 [![Test](https://github.com/hattray/vibestreak-cli/actions/workflows/test.yml/badge.svg)](https://github.com/hattray/vibestreak-cli/actions/workflows/test.yml)
 
 Your AI coding streak, from your own machine: a heatmap of the days you coded
-with AI agents and the commits you shipped with them, ranked on consistency,
+with AI agents and the commits you shipped, ranked on consistency,
 not spend. Profiles and the leaderboard: https://vibestreak.dev
 
 ```bash
@@ -32,7 +32,7 @@ All commands: https://vibestreak.dev/cli
 
 Per day and tool: message, tool-call, session and token counts, and model names.
 Per commit you authored: a keyed hash of its id, its day, the AI agent named in
-its co-author trailer and, with one, how many lines of code it added and removed.
+its co-author trailer, if any, and how many lines of code it added and removed.
 Never prompts, responses, code, file paths, repo names,
 commit messages or email addresses. `npx vibestreak collect --json` prints the
 exact upload without sending it.

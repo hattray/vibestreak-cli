@@ -10,7 +10,7 @@ const plural = (n, one, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`
 const toolList = tools => (tools ?? []).map(t => TOOL_NAMES[t] ?? t).join(', ')
 
 const PERIODS = ['today', '7d', '30d', '90d', 'all']
-const METRICS = ['consistency', 'shipped', 'streak', 'tokens']
+const METRICS = ['consistency', 'commits', 'streak', 'tokens']
 const TOOLS = Object.keys(TOOL_NAMES)
 
 async function getJson(server, path, token) {
@@ -40,18 +40,20 @@ export async function profileView({ server, token, handle, columns }) {
     '',
     heatmap(p, profile.days, profile.today, { columns, first: s.first }),
     '',
-    `${p.bold(fmt(s.activeDays))} active days${s.first ? p.dim(` since ${s.first}`) : ''}   ${p.ship(fmt(s.aiCommits))} commits shipped with AI ${p.dim(`on ${fmt(s.shippedDays)} days`)}`,
+    `${p.bold(fmt(s.activeDays))} active days${s.first ? p.dim(` since ${s.first}`) : ''}   ${p.ship(fmt(s.commits))} commits ${p.dim(`on ${plural(s.commitDays ?? 0, 'day')}`)}`,
     `${fmt(s.messages)} messages · ${fmt(s.toolCalls)} tool calls · ${compact(s.input + s.output + s.cacheRead + s.cacheWrite)} tokens${s.busiest ? p.dim(`   busiest day ${s.busiest.date}, ${fmt(s.busiest.messages)} messages`) : ''}`,
     p.dim(profile.profileUrl),
   ]
   console.log(out.join('\n'))
 }
 
-// Board options from words or flags: `board 7d shipped claude`, `--from … --to …`.
+// Board options from words or flags: `board 7d commits claude`, `--from … --to …`.
 export function boardQuery(words, values) {
   const params = new URLSearchParams()
   for (const word of words.map(w => w.toLowerCase())) {
     if (PERIODS.includes(word)) params.set('period', word)
+    // The API's name for the commits ranking is `shipped`, the word this command took before 0.4.1.
+    else if (word === 'commits' || word === 'shipped') params.set('metric', 'shipped')
     else if (METRICS.includes(word)) params.set('metric', word)
     else if (TOOLS.includes(word)) params.set('tool', word)
     else throw new Error(`"${word}" is not a period (${PERIODS.join(', ')}), a ranking (${METRICS.join(', ')}) or a tool (${TOOLS.join(', ')}).`)
@@ -65,7 +67,7 @@ export function boardQuery(words, values) {
   return params
 }
 
-const METRIC_LABEL = { consistency: 'active days', shipped: 'commits shipped with AI', streak: 'current streak', tokens: 'tokens' }
+const METRIC_LABEL = { consistency: 'active days', shipped: 'commits', streak: 'current streak', tokens: 'tokens' }
 
 // `vibestreak board`: the top ten, a four-week strip per person, and your
 // own row pinned below when you rank lower.
@@ -81,7 +83,7 @@ export async function boardView({ server, words, values, you, columns }) {
   if (!b.rows.length) return console.log(p.dim('Nobody here yet for these days.'))
   const wide = columns >= 96
   const handleWidth = Math.min(22, Math.max(8, ...b.rows.map(r => r.handle.length + 1)))
-  const header = [pad('#', 4), pad('developer', handleWidth + 1), wide ? pad('last 4 weeks', 29) : '', pad(rated ? 'active%' : 'active', 7, true), pad('streak', 8, true), pad('shipped', 9, true), pad('tokens', 8, true)].join(' ')
+  const header = [pad('#', 4), pad('developer', handleWidth + 1), wide ? pad('last 4 weeks', 29) : '', pad(rated ? 'active%' : 'active', 7, true), pad('streak', 8, true), pad('commits', 9, true), pad('tokens', 8, true)].join(' ')
   console.log(p.dim(header))
   const line = r => {
     const me = you && r.handle.toLowerCase() === you.toLowerCase()
@@ -93,7 +95,7 @@ export async function boardView({ server, words, values, you, columns }) {
       // All-time consistency ranks the share of days active, which the server sends as `rate`.
       pad(r.rate == null ? fmt(r.activeDays) : `${Math.round(r.rate * 100)}%`, 7, true),
       pad(`${fmt(r.streak)}d`, 8, true),
-      pad(p.ship(fmt(r.aiCommits)), 9, true),
+      pad(p.ship(fmt(r.commits)), 9, true),
       pad(compact(r.tokens), 8, true),
     ].join(' ') + (me ? p.dim('  ← you') : '')
   }
@@ -103,14 +105,14 @@ export async function boardView({ server, words, values, you, columns }) {
     const mine = b.you ?? b.rows.find(r => you && r.handle.toLowerCase() === you.toLowerCase())
     console.log(p.dim(`\nAll time ranks the share of days each person was active since their first, counted over at least 90 days${mine ? ` (yours: ${fmt(mine.activeDays)} of ${fmt(mine.days)})` : ''}.`))
   }
-  console.log(p.dim(`\nMore: vibestreak board [today|7d|30d|90d|all] [consistency|shipped|streak|tokens] [tool]   ·   ${new URL('/', server)}`))
+  console.log(p.dim(`\nMore: vibestreak board [today|7d|30d|90d|all] [consistency|commits|streak|tokens] [tool]   ·   ${new URL('/', server)}`))
 }
 
-// `vibestreak today`: who is coding with AI today, and whose streak ends at midnight.
+// `vibestreak today`: who is active today, and whose streak ends at midnight.
 export async function todayView({ server }) {
   const p = painter()
   const t = await getJson(server, '/api/v1/today')
-  console.log(`${p.color('#3fb950', '●')} ${p.bold(plural(t.active.length, 'developer'))} coding with AI today ${p.dim(`(of ${fmt(t.developers)})`)}`)
+  console.log(`${p.color('#3fb950', '●')} ${p.bold(plural(t.active.length, 'developer'))} active today ${p.dim(`(of ${fmt(t.developers)})`)}`)
   for (const r of t.active.slice(0, 15)) console.log(`  @${pad(r.handle, 22)} ${pad(`${fmt(r.streak)}d`, 6, true)}  ${p.dim(toolList(r.tools))}`)
   if (t.atRisk.length) {
     console.log(`\n${p.ship(`${plural(t.atRisk.length, 'streak')} at risk`)} ${p.dim('· ends at their midnight')}`)

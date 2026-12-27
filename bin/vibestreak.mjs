@@ -23,9 +23,9 @@ const HELP = `${BRAND} ${VERSION} — share your AI coding heatmap: what you shi
                                      (the first time: sets this machine up)
   ${BRAND} me                        your profile: streak, heatmap, totals
   ${BRAND} profile <handle>          someone else's public profile
-  ${BRAND} board [today|7d|30d|90d|all] [consistency|shipped|streak|tokens] [tool]
+  ${BRAND} board [today|7d|30d|90d|all] [consistency|commits|streak|tokens] [tool]
                                      the leaderboard (--from/--to for your own dates)
-  ${BRAND} today                     who is coding with AI today; streaks at risk
+  ${BRAND} today                     who is active today; streaks at risk
 
   ${BRAND} collect [--json]          preview what would be sent (nothing leaves the machine)
   ${BRAND} setup [--token <t>]       link, sync and turn on autosync and the nudge
@@ -52,7 +52,7 @@ Reads: Claude Code, Codex, Cursor, Copilot (CLI and VS Code), Gemini CLI,
 Antigravity and OpenCode history, and git.
 Sent: per day and tool, message, tool-call, session and token counts and model
 names; per commit you authored, a keyed hash, its day, the AI agent named in its
-co-author trailer and, with one, how many lines of code it added and removed.
+co-author trailer, if any, and how many lines of code it added and removed.
 Never prompts, code, file paths, repo names or messages.
 Config: ${CONFIG_PATH}
 All commands, with examples: ${DEFAULT_SERVER}/cli`
@@ -328,8 +328,8 @@ async function sync(config, values, log, isSync) {
   for (const [tool, t] of Object.entries(s.tools)) {
     log(`  ${tool.padEnd(11)} ${String(t.days).padStart(4)} days  ${fmt(t.messages).padStart(10)} messages  ${fmt(t.toolCalls).padStart(9)} tool calls  ${fmt(t.tokens).padStart(16)} tokens`)
   }
-  log(`  ${'commits'.padEnd(11)} ${fmt(s.commits)} by you in ${s.repos} repos, ${fmt(s.aiCommits)} with an AI co-author (${emails.join(', ') || 'no addresses'})`)
-  if (s.linesAdded || s.linesRemoved) log(`  ${'lines'.padEnd(11)} +${fmt(s.linesAdded)} / -${fmt(s.linesRemoved)} of code in those AI commits`)
+  log(`  ${'commits'.padEnd(11)} ${fmt(s.commits)} by you in ${s.repos} repos (${emails.join(', ') || 'no addresses'})`)
+  if (s.linesAdded || s.linesRemoved) log(`  ${'lines'.padEnd(11)} +${fmt(s.linesAdded)} / -${fmt(s.linesRemoved)} of code`)
   if (!isSync) return log(`\nNothing was sent. \`${BRAND} sync\` uploads these totals.`)
   let result
   try {
@@ -343,8 +343,11 @@ async function sync(config, values, log, isSync) {
   }
   config.lastSync = new Date().toISOString()
   config.lastSyncServer = config.server
-  // A server that takes line counts has them up to this week (a commit can arrive days after its date).
-  if (result.lines) config.linesSent = sinceDate(RECENT_DAYS)
+  // A server that takes every commit's lines has them up to this week (a commit can arrive days after its date).
+  if (result.lines === 'all') {
+    config.allLinesSent = sinceDate(RECENT_DAYS)
+    delete config.linesSent
+  }
   config.lastSyncSummary = { days: result.days, commits: result.commits, repos: s.repos }
   if (result.underReview) console.log(`Your profile is under review and off the boards for now: see ${new URL('/settings#trust', config.server)}`)
   await saveConfig(config)

@@ -3,6 +3,16 @@
 Any version runs with `npx vibestreak@<version>`; `npx vibestreak@latest autosync on`
 moves the background sync to the newest one.
 
+## 0.4.1 (2026-12-27)
+
+- Your total work counts, with AI or without: every commit now sends how many
+  lines of code it added and removed, not only those made with an AI agent. As
+  before, only the two numbers leave your machine. The first sync after updating
+  reads a year of commits once to fill in the past.
+- `me`, `profile` and `board` show all commits, the heatmap marks every day you
+  committed, and a day with any commit keeps a streak alive. `board commits` ranks
+  by commits (`board shipped` still works).
+
 ## 0.4.0 (2026-12-27)
 
 - Lines of code: each commit made with an AI agent now also sends how many

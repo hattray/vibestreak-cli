@@ -77,8 +77,8 @@ const RECORD = '\x1e'
 // person's own, from the server, so two machines agree and nobody else can
 // look the id up), its day, and the agent it was made with, if any: named in
 // a co-author trailer, or for Cursor (which adds none) found among the
-// commits Cursor scored as holding lines its AI wrote (`cursor`, ids). One
-// made with an agent also carries how many lines of code it added and removed.
+// commits Cursor scored as holding lines its AI wrote (`cursor`, ids), and how
+// many lines of code it added and removed.
 export async function collectCommits({ emails, roots, since, salt, cursor = new Set() }) {
   const cursorShort = [...cursor].filter(h => h.length < 40)
   const byCursor = sha => cursor.has(sha) || cursorShort.some(prefix => sha.startsWith(prefix))
@@ -103,7 +103,7 @@ export async function collectCommits({ emails, roots, since, salt, cursor = new 
     } catch {
       continue
     }
-    const shipped = []
+    const uncounted = []
     for (const record of out.split(RECORD)) {
       const [sha, at, author, committer, coAuthors = ''] = record.trim().split(FIELD)
       if (!sha || !at) continue
@@ -112,16 +112,16 @@ export async function collectCommits({ emails, roots, since, salt, cursor = new 
       // Seen in another clone; counted here if it couldn't be there.
       const seen = commits.get(sha)
       if (seen) {
-        if (seen.agent && seen.add === undefined) shipped.push(sha)
+        if (seen.add === undefined) uncounted.push(sha)
         continue
       }
       // An agent that authored the commit itself (author noreply@anthropic.com,
       // committed by the person) counts like a co-author.
       const agent = agentOf(coAuthors) ?? (authorMine ? undefined : agentOf(author)) ?? (byCursor(sha) ? 'cursor' : undefined)
       commits.set(sha, { date: dayOfEpoch(Number(at)), agent: agent ?? null })
-      if (agent) shipped.push(sha)
+      uncounted.push(sha)
     }
-    for (const [sha, n] of await codeLines(repo, shipped)) Object.assign(commits.get(sha) ?? {}, n)
+    for (const [sha, n] of await codeLines(repo, uncounted)) Object.assign(commits.get(sha) ?? {}, n)
   }
   return {
     repos: repos.length,

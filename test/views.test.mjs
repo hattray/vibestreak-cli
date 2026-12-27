@@ -21,7 +21,7 @@ test('cells: shades, shipped days marked, plain characters without colour', () =
 })
 
 test('the heatmap starts on the first active day and labels months that fit', () => {
-  const days = { '2026-10-20': { messages: 5 }, '2026-10-21': { messages: 50, aiCommits: 2 }, '2026-10-24': { messages: 9 } }
+  const days = { '2026-10-20': { messages: 5 }, '2026-10-21': { messages: 50, commits: 2 }, '2026-10-24': { messages: 9 } }
   const lines = heatmap(painter(0), days, '2026-10-25', { columns: 60, first: '2026-10-20' }).split('\n')
   assert.equal(lines.length, 9)
   assert.match(lines[0], /Oct/)
@@ -39,7 +39,7 @@ test('a board row shows its last four weeks in one line', () => {
 })
 
 test('board words: periods, rankings and tools in any order', () => {
-  assert.equal(boardQuery(['7d', 'shipped', 'claude'], {}).toString(), 'period=7d&metric=shipped&tool=claude')
+  for (const word of ['commits', 'shipped']) assert.equal(boardQuery(['7d', word, 'claude'], {}).toString(), 'period=7d&metric=shipped&tool=claude')
   assert.equal(boardQuery([], { from: '2026-07-01', to: '2026-07-31' }).toString(), 'from=2026-07-01&to=2026-07-31')
   assert.throws(() => boardQuery(['weekly'], {}), /not a period/)
   assert.throws(() => boardQuery([], { from: '2026-07-01' }), /both --from and --to/)

@@ -66,7 +66,7 @@ export function nudgeText(streak) {
   const next = streak.next && streak.current + 1 >= streak.next.days ? ` Today makes it ${streak.next.name}.` : ''
   return {
     title: `Your ${days} ends at midnight`,
-    message: `One AI coding session or a commit shipped with AI keeps it alive.${next}`,
+    message: `One AI coding session or a commit keeps it alive.${next}`,
   }
 }
 
